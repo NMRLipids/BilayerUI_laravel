@@ -17,6 +17,7 @@ Description: Script to update the NMRLipids database with new entries
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 # MODULES
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+import copy as _copy  # aliased: the fairmd star imports below shadow a bare `copy`
 import os
 import os.path as osp
 import re
@@ -1056,24 +1057,26 @@ if __name__ == '__main__':
     for system in systems:
         has_issues = False
         # Get the README metadata
-        README = system.readme or {}
+        # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy
+        README = _copy.deepcopy(system.readme) if system.readme else {}
         if args.force:
             # In force mode, ignore systems with missing README, just print warnings
             try:
-                assert README, "ERROR: README is empty for system: " + system.exp_id
-                assert 'ID' in README, "ERROR: 'ID' field is missing in README for system: " + system.exp_id
+                assert README, "ERROR: README is empty for system: " + README.get("path", "unknown")
+                assert 'ID' in README, "ERROR: 'ID' field is missing in README for system: " + README.get("path", "unknown")
+                assert README["ID"] > 0, "ERROR: 'ID' field must be a positive integer in README for system: " + README.get("path", "unknown")
             except AssertionError as e:
                 logger.error(e)
                 continue
         else:
             # In normal mode, raise errors in the README4
-            assert README, "ERROR: README is empty for system: " + system.exp_id
-            assert 'ID' in README, "ERROR: 'ID' field is missing in README for system: " + system.exp_id
+            assert README, "ERROR: README is empty for system: " + README.get("path", "unknown")
+            assert 'ID' in README, "ERROR: 'ID' field is missing in README for system: " + README.get("path", "unknown")
+            assert README["ID"] > 0, "ERROR: 'ID' field must be a positive integer in README for system: " + README.get("path", "unknown")
 
 
-        if args.systems:
-            if README["path"] not in args.systems:
-                continue
+        if args.systems and README["path"] not in args.systems:
+            continue
         try:
             # if True:
             logger.debug("\nCollecting data from system:")
@@ -1524,7 +1527,7 @@ if __name__ == '__main__':
 
                 if op_data and op_data[lipid] and lipid_obj:
                     try:
-                        op_plot_data = build_nice_OPdict(op_data[lipid], lipid_obj)
+                        op_plot_data = build_nice_OPdict(op_data[lipid], lipid_obj, error_index=2)
                     except Exception as e:
                         logger.warning("Could not build OP plot data for system {} lipid {}.".format(system, lipid))
                         if args.level.upper() == "TRACE":

@@ -762,20 +762,21 @@ if __name__ == '__main__':
         if args.force:
             # In force mode, ignore systems with missing README, just print warnings
             try:
-                assert README, "ERROR: README is empty for system: " + system.exp_id
-                assert 'ID' in README, "ERROR: 'ID' field is missing in README for system: " + system.exp_id
+                assert README, "ERROR: README is empty for system: " + README.get("path", "unknown")
+                assert 'ID' in README, "ERROR: 'ID' field is missing in README for system: " + README.get("path", "unknown")
+                assert README["ID"] > 0, "ERROR: 'ID' field must be a positive integer in README for system: " + README.get("path", "unknown")
             except AssertionError as e:
                 logger.error(e)
                 continue
         else:
             # In normal mode, raise errors in the README4
-            assert README, "ERROR: README is empty for system: " + system.exp_id
-            assert 'ID' in README, "ERROR: 'ID' field is missing in README for system: " + system.exp_id
+            assert README, "ERROR: README is empty for system: " + README.get("path", "unknown")
+            assert 'ID' in README, "ERROR: 'ID' field is missing in README for system: " + README.get("path", "unknown")
+            assert README["ID"] > 0, "ERROR: 'ID' field must be a positive integer in README for system: " + README.get("path", "unknown")
 
 
-        if args.systems:
-            if README["path"] not in args.systems:
-                continue
+        if args.systems and README["path"] not in args.systems:
+            continue
         try:
             # if True:
             logger.debug("\nCollecting data from system:")

@@ -690,7 +690,7 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
         }
 
         cv_term_id = UPSERT(database, 'cv_term', term_data)
-        assert cv_id is not None, "Failed to insert or retrieve CV ID"
+        assert cv_term_id is not None, "Failed to insert or retrieve CV term ID"
         nested_prop_data = {
             'name': 'cv_term',
             'description': '',

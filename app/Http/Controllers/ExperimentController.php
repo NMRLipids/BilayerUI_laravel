@@ -173,7 +173,7 @@ class ExperimentController extends Controller
             ->select('ep.name', 'ep.value', 'ep.unit', 'ep.type', 'ep.description')
             ->get();
         // convert properties with type 'array', 'list' or 'dict' from JSON strings to PHP arrays
-        // ('list' is what the UI_DB_Update.py importer writes for YAML sequences)
+        // ('array' is what the UI_DB_Update.py importer writes for YAML sequences)
         $assocProps = [];
         foreach ($properties as $prop) {
 if ($prop->type === 'array' || $prop->type === 'list' || $prop->type === 'dict') {

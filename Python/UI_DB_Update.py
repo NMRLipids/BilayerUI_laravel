@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Created on Tue Nov 16 14:27:05 2021
-Modified June 2025 - January 2026
+Modified June 2025 - December2026
 - Adapted to new database structure
 - Added loading of lipid, experiment metadata and cross-references
 
@@ -472,10 +472,11 @@ def load_lipid_metadata(lipid, database):
     for prop, value in bioschema.items():
         if prop in ['@context', '@type', 'name', 'alternateName', 'description']:   
             continue  # Skip non-property fields
+        value_store = json.dumps(value) if isinstance(value, (list, dict)) else value
         prop_data = {
             'name': prop,
             'description': '',
-            'value': value,
+            'value': value_store,
             'unit': '',
             'type': 'string'
         }
@@ -759,6 +760,8 @@ if __name__ == '__main__':
         # Get the README metadata
         # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy
         README = _copy.deepcopy(system.readme) if system.readme else {}
+        if args.systems and README["path"] not in args.systems:
+            continue
         if args.force:
             # In force mode, ignore systems with missing README, just print warnings
             try:
@@ -774,9 +777,7 @@ if __name__ == '__main__':
             assert 'ID' in README, "ERROR: 'ID' field is missing in README for system: " + README.get("path", "unknown")
             assert README["ID"] > 0, "ERROR: 'ID' field must be a positive integer in README for system: " + README.get("path", "unknown")
 
-
-        if args.systems and README["path"] not in args.systems:
-            continue
+        
         try:
             # if True:
             logger.debug("\nCollecting data from system:")

@@ -637,7 +637,7 @@ def load_experiment_properties(database, id, expobj) -> None:
                 else 'integer' if isinstance(value, int) 
                 else 'float' if isinstance(value, float) 
                 else 'dict' if isinstance(value, dict)
-                else 'list' if isinstance(value, list) 
+                else 'array' if isinstance(value, list) 
                 else 'string'
         }
         # Create new property entry for each property

@@ -758,7 +758,7 @@ if __name__ == '__main__':
     for system in systems:
         has_issues = False
         # Get the README metadata
-        # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy      
+        # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy
         README = _copy.deepcopy(system.readme) if system.readme else {}
         if args.systems and README["path"] not in args.systems:
             continue

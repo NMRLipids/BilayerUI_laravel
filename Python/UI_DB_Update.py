@@ -634,7 +634,8 @@ def load_experiment_properties(database, id, expobj) -> None:
     -------
     None
     '''
-    data = expobj.metadata or {}       
+    # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy
+    data = _copy.deepcopy(expobj.metadata or {})
     bioschema = data.pop('bioschema_properties', {})
     logger.debug(f"Loaded {len(bioschema)} bioschema properties for experiment ID {id}")
     bioschema = list(map(lambda x: ("bioschema_" + x, bioschema[x]), bioschema.keys()))
@@ -895,7 +896,8 @@ def load_trajectory_properties(database, id, trajobj) -> None:
     -------
     None
     '''
-    data = trajobj.readme or {}       
+    # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy
+    data = _copy.deepcopy(trajobj.readme or {})
     bioschema = data.pop('bioschema_properties', {})
     logger.debug(f"Loaded {len(bioschema)} bioschema properties for trajectory ID {id}")
     #bioschema = list(map(lambda x: ("bioschema_" + x, bioschema[x]), bioschema.keys()))

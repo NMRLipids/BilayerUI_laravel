@@ -781,8 +781,18 @@ def recursively_insert_complex_property(database, parent_prop_id, prop, value) -
             value_type = value['@type']
             # You can add custom handling based on the value_type if needed
             logger.debug(f"Handling complex property with @type: {value_type}")
-            handle_complex_property_type(database, parent_prop_id, value_type, value)
-            return parent_prop_id
+            nested_prop_id = UPSERT(database, 'complex_property', {
+                'name': prop,
+                'description': '',
+                'hidden': False,
+                'unit': None,
+                'parent_id': parent_prop_id,
+                'multiple': False,
+                'type': 'property',
+            })
+            assert nested_prop_id is not None, "Failed to insert nested complex property"
+            handle_complex_property_type(database, nested_prop_id, value_type, value)
+            return parent_prop_id or nested_prop_id
 
         
         nested_prop_data = {

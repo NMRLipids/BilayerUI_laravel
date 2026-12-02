@@ -1010,7 +1010,7 @@ if __name__ == '__main__':
         for exp_type in ('OPExperiment','FFExperiment'):
             for exp in ExperimentCollection.load_from_data(exp_type):
                 # Skip the experiment if it is not listed in the specified experiments.
-                if args.experiments and exp.exp_id not in list(map(str.lower, args.experiments)):
+                if args.experiments and exp.exp_id not in args.experiments:
                     continue
                 # get metadata
                 metadata = exp.metadata or {}

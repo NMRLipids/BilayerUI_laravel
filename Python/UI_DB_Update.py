@@ -685,7 +685,7 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
             'name': value.get('name', ''),
             'termCode': value.get('termCode'),
             'description': value.get('description', ''),
-            'uri': value.get('url', ''),
+            'uri': value.get('url') or None,
             'cv_id': cv_id
         }
 

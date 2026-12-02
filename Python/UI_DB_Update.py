@@ -683,6 +683,7 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
         cv_id = UPSERT(database, 'cv', {'uri': cv_uri}) if cv_uri else None
         term_data = {
             'name': value.get('name', ''),
+            'termCode': value.get('termCode'),
             'description': value.get('description', ''),
             'uri': value.get('url', ''),
             'cv_id': cv_id

@@ -729,7 +729,7 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
         data_download_data = {
             'name': value.get('name', ''),
             'contentUrl': value.get('contentUrl', ''),
-            'contentSize': value.get('contentSize', ''),
+            'contentSize': value.get('contentSize'),
             'encodingFormat': value.get('encodingFormat', ''),
             'hasPart': json.dumps(value['hasPart']) if value.get('hasPart') is not None else None,
 

@@ -1,16 +1,41 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
+
+"""NMRLipids Database Update Script for updating the NMRLipids database with new entries and metadata
+
 Created on Tue Nov 16 14:27:05 2021
-Modified June 2025 - December2026
+
+Modified June 2025 - December 2026
+
 - Adapted to new database structure
 - Added loading of lipid, experiment metadata and cross-references
-
+- Added handling for complex properties such as DataDownload and Dataset
+- Added support for bioschemas and structured metadata integration
+- Enhanced argument parsing and logging configuration for improved usability and debugging
+- Added support for dry-run mode to test updates without committing changes to the database
+- Improved handling of MariaDB connections and compatibility
+- Added comprehensive logging for database operations and error tracking
+- Improved error handling and reporting for both system and experiment updates
+- Added support for logging and handling of warnings and non-critical issues
+- Improved modularity and maintainability of the update script through refactoring and code organization
 Path: Python/UI_DB_Update.py
 Description: Script to update the NMRLipids database with new entries
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+# CONFIGURATION
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+config = None
+if osp.exists("config.json"):
+    with open("config.json", "r") as f:
+        config = json.load(f)
+if config is None:
+    raise FileNotFoundError("Configuration file 'config.json' not found.")
 
-
-@authors: Fabs, Michael Dondrup
+__authors__ = ["Fabs", "Michael Dondrup"]
+__version__ = "2.0"
+__date__ = "June 2025 - December 2026"
+__description__ = "Script to update the NMRLipids database with new entries"    
+__license__ = "MIT"
+__maintainer__ = "Michael Dondrup"
+__email__ = "mdondrup@gmail.com"
 
 """
 
@@ -637,6 +662,9 @@ def load_experiment_properties(database, id, expobj) -> None:
     # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy
     data = _copy.deepcopy(expobj.metadata or {})
     bioschema = data.pop('bioschema_properties', {})
+    if not isinstance(bioschema, dict):
+        logger.warning(f"Ignoring bioschema_properties for ID {id}: expected a mapping, got {type(bioschema).__name__}")
+        bioschema = {}
     logger.debug(f"Loaded {len(bioschema)} bioschema properties for experiment ID {id}")
     bioschema = list(map(lambda x: ("bioschema_" + x, bioschema[x]), bioschema.keys()))
 
@@ -683,13 +711,14 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
         cv_id = UPSERT(database, 'cv', {'uri': cv_uri}) if cv_uri else None
         term_data = {
             'name': value.get('name', ''),
+            'termCode': value.get('termCode'),
             'description': value.get('description', ''),
-            'uri': value.get('url', ''),
+            'uri': value.get('url') or None,
             'cv_id': cv_id
         }
 
         cv_term_id = UPSERT(database, 'cv_term', term_data)
-        assert cv_id is not None, "Failed to insert or retrieve CV ID"
+        assert cv_term_id is not None, "Failed to insert or retrieve CV term ID"
         nested_prop_data = {
             'name': 'cv_term',
             'description': '',
@@ -725,9 +754,9 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
         data_download_data = {
             'name': value.get('name', ''),
             'contentUrl': value.get('contentUrl', ''),
-            'contentSize': value.get('contentSize', ''),
+            'contentSize': value.get('contentSize'),
             'encodingFormat': value.get('encodingFormat', ''),
-            #'hasPart': value.get('hasPart', '')
+            'hasPart': json.dumps(value['hasPart']) if value.get('hasPart') is not None else None,
 
         }
         data_download_id = UPSERT(database, 'DataDownload', data_download_data)
@@ -747,7 +776,7 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
         dataset_data = {
             'name': value.get('name', ''),
             'description': value.get('description', ''),
-            'uri': value.get('uri', ''),
+            'uri': value.get('uri') or value.get('url') or value.get('@id') or '',
             'identifier': value.get('identifier', ''),
             'version': value.get('version', ''),
             'publisher': value.get('publisher', ''),
@@ -770,6 +799,27 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
     return parent_prop_id
 
 
+def atomic_prop_data(prop, value) -> dict:
+    '''Return the complex_property row for an atomic (str/int/float/bool) value.'''
+    type = 'boolean' if isinstance(value, bool) or \
+        (isinstance(value, str) and value.lower() in ['true', 'false', 't', 'f']) \
+        else 'integer' if isinstance(value, int) \
+        else 'float' if isinstance(value, float) \
+        else 'string'
+    return {
+        'name': prop,
+        'description': '',
+        'hidden': False,
+        'atomic_value_string': value if type == 'string' else None,
+        'atomic_value_integer': value if type == 'integer' else None,
+        'atomic_value_numeric': value if type == 'float' or type == 'integer' else None,
+        'atomic_value_float': value if type == 'float' else None,
+        'atomic_value_boolean': value if type == 'boolean' else None,
+        'unit': None,
+        'type': type
+    }
+
+
 def recursively_insert_complex_property(database, parent_prop_id, prop, value) -> int:
     if isinstance(value, dict):
         ## Handle specific cases for complex properties if needed
@@ -780,8 +830,18 @@ def recursively_insert_complex_property(database, parent_prop_id, prop, value) -
             value_type = value['@type']
             # You can add custom handling based on the value_type if needed
             logger.debug(f"Handling complex property with @type: {value_type}")
-            handle_complex_property_type(database, parent_prop_id, value_type, value)
-            return parent_prop_id
+            nested_prop_id = UPSERT(database, 'complex_property', {
+                'name': prop,
+                'description': '',
+                'hidden': False,
+                'unit': None,
+                'parent_id': parent_prop_id,
+                'multiple': False,
+                'type': 'property',
+            })
+            assert nested_prop_id is not None, "Failed to insert nested complex property"
+            handle_complex_property_type(database, nested_prop_id, value_type, value)
+            return parent_prop_id or nested_prop_id
 
         
         nested_prop_data = {
@@ -825,25 +885,8 @@ def recursively_insert_complex_property(database, parent_prop_id, prop, value) -
         # Base case: atomic values do not have nested properties
         ## We still need to insert the nested atomic value as a complex property
         logger.debug(f"Atomic value discovered for parent property ID {parent_prop_id}:{prop} " + str(value))
-        type = (
-            'boolean' if str(value).lower() in ['true', 'false', 't', 'f']
-            else 'integer' if isinstance(value, int)
-            else 'float' if isinstance(value, float)
-            else 'string'
-        )
-        nested_prop_data = {
-            'name': prop,
-            'description': '',
-            'hidden': False,
-            'atomic_value_string': value if isinstance(value, str) else None,
-            'atomic_value_integer': value if isinstance(value, int) else None,
-            'atomic_value_numeric': value if isinstance(value, (int, float)) else None,
-            'atomic_value_float': value if isinstance(value, float) else None,
-            'atomic_value_boolean': value if isinstance(value, bool) else None,
-            'unit': None,
-            'parent_id': parent_prop_id,
-            'type': type
-        }
+        nested_prop_data = atomic_prop_data(prop, value)
+        nested_prop_data['parent_id'] = parent_prop_id
         nested_prop_id = UPSERT(database, 'complex_property', nested_prop_data)
         return parent_prop_id
 
@@ -898,7 +941,10 @@ def load_trajectory_properties(database, id, trajobj) -> None:
     '''
     # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy
     data = _copy.deepcopy(trajobj.readme or {})
-    bioschema = data.pop('bioschema_properties', {})
+    bioschema = data.pop('bioschema_properties', {})     
+    if not isinstance(bioschema, dict):
+        logger.warning(f"Ignoring bioschema_properties for ID {id}: expected a mapping, got {type(bioschema).__name__}")
+        bioschema = {}
     logger.debug(f"Loaded {len(bioschema)} bioschema properties for trajectory ID {id}")
     #bioschema = list(map(lambda x: ("bioschema_" + x, bioschema[x]), bioschema.keys()))
 
@@ -911,31 +957,14 @@ def load_trajectory_properties(database, id, trajobj) -> None:
             ]:   
             continue  # Skip non-property fields
         # Check if value is a complex type (list or dict)
-        value_store = value
         prop_id = None
         if isinstance(value, (list, dict)):
             prop_id = recursively_insert_complex_property(database, prop_id, prop, value)
             logger.debug(f"Inserted complex property {prop_id}:{prop}")           
 
         else:
-            value_store = value
-            prop_data = {
-                'name': prop,
-                'description': '',
-                'hidden': False,
-                'atomic_value_string': value if isinstance(value, str) else None,
-                'atomic_value_integer': value if isinstance(value, int) else None,
-                'atomic_value_numeric': value if isinstance(value, (int, float)) else None,
-                'atomic_value_float': value if isinstance(value, float) else None,
-                'atomic_value_boolean': value if isinstance(value, bool) else None,
-                'unit': None,
-                'type':
-                     'boolean' if str(value).lower() in ['true', 'false', 't', 'f']
-                else 'integer' if isinstance(value, int) 
-                else 'float' if isinstance(value, float)
-                else 'string'   
-            }
-             # Create new property entry for each property
+            prop_data = atomic_prop_data(prop, value)
+            # Create new property entry for each property
             prop_id = UPSERT(database, 'complex_property', prop_data)
             logger.debug(f"Inserted atomic property {prop_id}:{prop_data}")
         # Link trajectory and property
@@ -1009,7 +1038,7 @@ if __name__ == '__main__':
         for exp_type in ('OPExperiment','FFExperiment'):
             for exp in ExperimentCollection.load_from_data(exp_type):
                 # Skip the experiment if it is not listed in the specified experiments.
-                if args.experiments and exp.exp_id not in list(map(str.lower, args.experiments)):
+                if args.experiments and exp.exp_id not in args.experiments:
                     continue
                 # get metadata
                 metadata = exp.metadata or {}

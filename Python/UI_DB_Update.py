@@ -731,7 +731,7 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
             'contentUrl': value.get('contentUrl', ''),
             'contentSize': value.get('contentSize', ''),
             'encodingFormat': value.get('encodingFormat', ''),
-            #'hasPart': value.get('hasPart', '')
+            'hasPart': json.dumps(value['hasPart']) if value.get('hasPart') is not None else None,
 
         }
         data_download_id = UPSERT(database, 'DataDownload', data_download_data)

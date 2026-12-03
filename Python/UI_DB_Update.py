@@ -751,7 +751,7 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
         dataset_data = {
             'name': value.get('name', ''),
             'description': value.get('description', ''),
-            'uri': value.get('uri', ''),
+            'uri': value.get('uri') or value.get('url') or value.get('@id') or '',
             'identifier': value.get('identifier', ''),
             'version': value.get('version', ''),
             'publisher': value.get('publisher', ''),

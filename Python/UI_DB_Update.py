@@ -637,6 +637,9 @@ def load_experiment_properties(database, id, expobj) -> None:
     # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy
     data = _copy.deepcopy(expobj.metadata or {})
     bioschema = data.pop('bioschema_properties', {})
+    if not isinstance(bioschema, dict):
+        logger.warning(f"Ignoring bioschema_properties for ID {id}: expected a mapping, got {type(bioschema).__name__}")
+        bioschema = {}
     logger.debug(f"Loaded {len(bioschema)} bioschema properties for experiment ID {id}")
     bioschema = list(map(lambda x: ("bioschema_" + x, bioschema[x]), bioschema.keys()))
 
@@ -771,6 +774,27 @@ def handle_complex_property_type(database, parent_prop_id, value_type, value):
     return parent_prop_id
 
 
+def atomic_prop_data(prop, value) -> dict:
+    '''Return the complex_property row for an atomic (str/int/float/bool) value.'''
+    type = 'boolean' if isinstance(value, bool) or \
+        (isinstance(value, str) and value.lower() in ['true', 'false', 't', 'f']) \
+        else 'integer' if isinstance(value, int) \
+        else 'float' if isinstance(value, float) \
+        else 'string'
+    return {
+        'name': prop,
+        'description': '',
+        'hidden': False,
+        'atomic_value_string': value if type == 'string' else None,
+        'atomic_value_integer': value if type == 'integer' else None,
+        'atomic_value_numeric': value if type == 'float' or type == 'integer' else None,
+        'atomic_value_float': value if type == 'float' else None,
+        'atomic_value_boolean': value if type == 'boolean' else None,
+        'unit': None,
+        'type': type
+    }
+
+
 def recursively_insert_complex_property(database, parent_prop_id, prop, value) -> int:
     if isinstance(value, dict):
         ## Handle specific cases for complex properties if needed
@@ -836,25 +860,8 @@ def recursively_insert_complex_property(database, parent_prop_id, prop, value) -
         # Base case: atomic values do not have nested properties
         ## We still need to insert the nested atomic value as a complex property
         logger.debug(f"Atomic value discovered for parent property ID {parent_prop_id}:{prop} " + str(value))
-        type = (
-            'boolean' if str(value).lower() in ['true', 'false', 't', 'f']
-            else 'integer' if isinstance(value, int)
-            else 'float' if isinstance(value, float)
-            else 'string'
-        )
-        nested_prop_data = {
-            'name': prop,
-            'description': '',
-            'hidden': False,
-            'atomic_value_string': value if isinstance(value, str) else None,
-            'atomic_value_integer': value if isinstance(value, int) else None,
-            'atomic_value_numeric': value if isinstance(value, (int, float)) else None,
-            'atomic_value_float': value if isinstance(value, float) else None,
-            'atomic_value_boolean': value if isinstance(value, bool) else None,
-            'unit': None,
-            'parent_id': parent_prop_id,
-            'type': type
-        }
+        nested_prop_data = atomic_prop_data(prop, value)
+        nested_prop_data['parent_id'] = parent_prop_id
         nested_prop_id = UPSERT(database, 'complex_property', nested_prop_data)
         return parent_prop_id
 
@@ -909,7 +916,10 @@ def load_trajectory_properties(database, id, trajobj) -> None:
     '''
     # fairmd-lipids >= 1.7 returns a read-only FrozenDict; work on a mutable copy
     data = _copy.deepcopy(trajobj.readme or {})
-    bioschema = data.pop('bioschema_properties', {})
+    bioschema = data.pop('bioschema_properties', {})     
+    if not isinstance(bioschema, dict):
+        logger.warning(f"Ignoring bioschema_properties for ID {id}: expected a mapping, got {type(bioschema).__name__}")
+        bioschema = {}
     logger.debug(f"Loaded {len(bioschema)} bioschema properties for trajectory ID {id}")
     #bioschema = list(map(lambda x: ("bioschema_" + x, bioschema[x]), bioschema.keys()))
 
@@ -929,24 +939,8 @@ def load_trajectory_properties(database, id, trajobj) -> None:
             logger.debug(f"Inserted complex property {prop_id}:{prop}")           
 
         else:
-            value_store = value
-            prop_data = {
-                'name': prop,
-                'description': '',
-                'hidden': False,
-                'atomic_value_string': value if isinstance(value, str) else None,
-                'atomic_value_integer': value if isinstance(value, int) else None,
-                'atomic_value_numeric': value if isinstance(value, (int, float)) else None,
-                'atomic_value_float': value if isinstance(value, float) else None,
-                'atomic_value_boolean': value if isinstance(value, bool) else None,
-                'unit': None,
-                'type':
-                     'boolean' if str(value).lower() in ['true', 'false', 't', 'f']
-                else 'integer' if isinstance(value, int) 
-                else 'float' if isinstance(value, float)
-                else 'string'   
-            }
-             # Create new property entry for each property
+            prop_data = atomic_prop_data(prop, value)
+            # Create new property entry for each property
             prop_id = UPSERT(database, 'complex_property', prop_data)
             logger.debug(f"Inserted atomic property {prop_id}:{prop_data}")
         # Link trajectory and property

@@ -1,16 +1,41 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
+
+"""NMRLipids Database Update Script for updating the NMRLipids database with new entries and metadata
+
 Created on Tue Nov 16 14:27:05 2021
-Modified June 2025 - December2026
+
+Modified June 2025 - December 2026
+
 - Adapted to new database structure
 - Added loading of lipid, experiment metadata and cross-references
-
+- Added handling for complex properties such as DataDownload and Dataset
+- Added support for bioschemas and structured metadata integration
+- Enhanced argument parsing and logging configuration for improved usability and debugging
+- Added support for dry-run mode to test updates without committing changes to the database
+- Improved handling of MariaDB connections and compatibility
+- Added comprehensive logging for database operations and error tracking
+- Improved error handling and reporting for both system and experiment updates
+- Added support for logging and handling of warnings and non-critical issues
+- Improved modularity and maintainability of the update script through refactoring and code organization
 Path: Python/UI_DB_Update.py
 Description: Script to update the NMRLipids database with new entries
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+# CONFIGURATION
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+config = None
+if osp.exists("config.json"):
+    with open("config.json", "r") as f:
+        config = json.load(f)
+if config is None:
+    raise FileNotFoundError("Configuration file 'config.json' not found.")
 
-
-@authors: Fabs, Michael Dondrup
+__authors__ = ["Fabs", "Michael Dondrup"]
+__version__ = "2.0"
+__date__ = "June 2025 - December 2026"
+__description__ = "Script to update the NMRLipids database with new entries"    
+__license__ = "MIT"
+__maintainer__ = "Michael Dondrup"
+__email__ = "mdondrup@gmail.com"
 
 """
 
@@ -932,7 +957,6 @@ def load_trajectory_properties(database, id, trajobj) -> None:
             ]:   
             continue  # Skip non-property fields
         # Check if value is a complex type (list or dict)
-        value_store = value
         prop_id = None
         if isinstance(value, (list, dict)):
             prop_id = recursively_insert_complex_property(database, prop_id, prop, value)

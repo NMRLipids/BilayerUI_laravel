@@ -152,6 +152,17 @@ class LipidController extends Controller
         }
 
 
+        // The image credit is rendered together with the image, so take it out
+        // of the generic properties, where it would show up as raw JSON.
+        $attributionProperty = $properties->firstWhere('name', 'imageAttribution');
+        if ($attributionProperty) {
+            $lipids_data['image_attribution'] = json_decode((string) $attributionProperty->value, true)
+                ?? $attributionProperty->value;
+            $properties = $properties->filter(function ($prop) {
+                return $prop->name !== 'imageAttribution';
+            });
+        }
+
         // Move description from properties to main lipid data if exists
         
         // add properties to lipid data

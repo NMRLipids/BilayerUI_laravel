@@ -47,6 +47,12 @@ class LipidController extends Controller
             'bioChemSimilarity' => $entity['properties_flat']['bioChemSimilarity'] ?? null,
         ], fn($v) => !is_null($v));
 
+        // With a credit for the depiction, express `image` as an ImageObject
+        // carrying it (imageAttribution itself is not a MolecularEntity property).
+        if (isset($jsonAr['image']) && !empty($entity['imageAttribution'])) {
+            $jsonAr['image'] = $this->imageObject($jsonAr['image'], $entity['imageAttribution']);
+        }
+
         // Add cross-references
         if (isset($entity['cross_references']) && is_iterable($entity['cross_references'])) {
             foreach ($entity['cross_references'] as $xref) {
@@ -56,7 +62,38 @@ class LipidController extends Controller
                 }
             }
         }
-        return json_encode($jsonAr, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+        // HEX_TAG: the JSON is printed raw inside <script> and <pre>; escape < and >
+        // so metadata values cannot close the tag
+        return json_encode($jsonAr, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_HEX_TAG);
+    }
+
+    /**
+     * Map an imageAttribution block (FAIRMD molecule schema 1.1) onto a schema.org ImageObject.
+     */
+    private function imageObject(string $url, array $attr): array
+    {
+        $source = $attr['source'] ?? [];
+        $citation = $attr['citation'] ?? null;
+
+        return array_filter([
+            '@type' => 'ImageObject',
+            'contentUrl' => $url,
+            'creditText' => $attr['creditText'] ?? null,
+            'license' => $attr['license']['url'] ?? null,
+            'usageInfo' => $attr['usageInfo'] ?? null,
+            'creator' => empty($source['name']) ? null : array_filter([
+                '@type' => 'Organization',
+                'name' => $source['name'],
+                'url' => $source['url'] ?? null,
+            ]),
+            'isBasedOn' => $source['sameAs'] ?? null,
+            'citation' => empty($citation['name']) ? null : array_filter([
+                '@type' => 'ScholarlyArticle',
+                'name' => $citation['name'],
+                'identifier' => $citation['identifier'] ?? null,
+                'url' => $citation['url'] ?? null,
+            ]),
+        ], fn($v) => !is_null($v));
     }
 
     
@@ -152,8 +189,17 @@ class LipidController extends Controller
         }
 
 
-        // Move description from properties to main lipid data if exists
-        
+        // The image credit is stored as a JSON property: decode it and keep it
+        // out of the plain property list.
+        $attributionProperty = $properties->firstWhere('name', 'imageAttribution');
+        if ($attributionProperty) {
+            $attribution = json_decode($attributionProperty->value, true);
+            if (is_array($attribution)) {
+                $lipids_data['imageAttribution'] = $attribution;
+            }
+            $properties = $properties->reject(fn($prop) => $prop->name === 'imageAttribution')->values();
+        }
+
         // add properties to lipid data
         $lipids_data['properties'] = $properties;
         // Add cross-references if any

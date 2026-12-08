@@ -1685,3 +1685,35 @@ html.high-contrast.welcome {
   padding: 5px 10px;
   border-radius: 5px;
 }
+
+/* Lipid structure depiction with its one-line credit (imageAttribution) */
+.lipid-figure {
+  display: inline-block;
+  max-width: 100%;
+}
+/* White backing only behind the image itself (LIPID MAPS SVGs are transparent
+   line drawings); wide LIPID MAPS (~4:1) and square PubChem/ChEMBL images alike */
+.lipid-figure img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(340px, 75vw);
+  max-height: 200px;
+  background-color: #ffffff;
+}
+/* SVGs such as LIPID MAPS' declare width="100%" and have no intrinsic size:
+   give them the full width, the height follows from their viewBox */
+.lipid-figure img[src$=".svg"],
+.lipid-figure img[src$="/svg"],
+.lipid-figure img[src*=".svg?"],
+.lipid-figure img[src*=".svg#"] {
+  width: min(340px, 75vw);
+}
+/* Same look as the other cells (e.g. "Show on GitHub"): inherited font, table link colour */
+.lipid-figure-credit {
+  margin-top: 0.3rem;
+  white-space: nowrap;
+}
+@media (max-width: 576px) {
+  .lipid-figure-credit { white-space: normal; }
+}

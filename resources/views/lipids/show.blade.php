@@ -48,7 +48,8 @@
                                             $key === 'properties' ||
                                             $key === 'cross_references' ||
                                             $key === 'synonyms' ||
-                                            $key === 'properties_flat')
+                                            $key === 'properties_flat' ||
+                                            $key === 'imageAttribution')
                                              @continue @endif
                                             <tr>
                                                 <th scope="row">{{ ucfirst($key) }}</th>
@@ -64,8 +65,12 @@
                                         @if(!empty($entity['properties_flat']['image']))
                                             <tr>
                                                 <th scope="row">Image</th>
-                                                <td style="max-width: 200px; overflow: scroll; background-color: #ffffff;">
-                                                    <img src="{{ $entity['properties_flat']['image'] }}" alt="Lipid Image" class="img-fluid" style="background-color: #ffffff; max-width: 200px;">
+                                                <td>
+                                                    @include('lipids.partials.image_figure', [
+                                                        'image' => trim($entity['properties_flat']['image']),
+                                                        'attribution' => $entity['imageAttribution'] ?? null,
+                                                        'name' => $entity['name'] ?? null,
+                                                    ])
                                                 </td>
                                             </tr>
                                         @endif

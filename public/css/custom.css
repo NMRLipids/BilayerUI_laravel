@@ -1712,7 +1712,8 @@ html.high-contrast.welcome {
 /* Same look as the other cells (e.g. "Show on GitHub"): inherited font, table link colour */
 .lipid-figure-credit {
   margin-top: 0.3rem;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 576px) {
   .lipid-figure-credit { white-space: normal; }

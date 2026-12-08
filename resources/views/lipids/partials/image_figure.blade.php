@@ -5,9 +5,9 @@
     The credit is set like a figure credit in a journal: source and licence, plus an
     author-year citation where the source asks to be cited, e.g.
         Image: LIPID MAPS®, CC BY 4.0.
-        Image: PubChem CID 452110 (Kim et al., 2025), terms of reuse.
-    Every part links to its record, licence or DOI; the full credit text and reference
-    stay available as tooltips.
+        Image: PubChem CID 452110 (Kim et al., 2025), NLM Copyright and Privacy Policies, terms of reuse.
+    Every part links to its record, licence or DOI. A native <details> disclosure below
+    holds the full credit text, reference and licence name, with or without valid links.
 --}}
 @php
     $attr = is_array($attribution ?? null) ? $attribution : null;
@@ -52,17 +52,22 @@
             $parts[] = $citeHtml;
         }
 
-        // Licence: the CC short form (CC BY-SA 3.0); terms that are no licence deed as "terms of reuse"
+        // Licence: the CC short form for an SPDX licence (CC BY-SA 3.0), otherwise its name,
+        // linked to the licence; a separate usage page (usageInfo) follows as "terms of reuse"
         $spdx = $str($lic['spdx'] ?? '');
         $licName = $str($lic['name'] ?? '');
-        $termsUrl = $url($attr['usageInfo'] ?? '') ?: $url($lic['url'] ?? '');
+        $licUrl = $url($lic['url'] ?? '');
+        $usageUrl = $url($attr['usageInfo'] ?? '');
         if ($spdx !== '') {
-            $parts[] = $link($url($lic['url'] ?? ''), preg_replace('/^CC-(.+)-(\d.*)$/', 'CC $1 $2', $spdx),
+            $parts[] = $link($licUrl, preg_replace('/^CC-(.+)-(\d.*)$/', 'CC $1 $2', $spdx),
                              'noopener noreferrer license', $licName);
-        } elseif ($termsUrl !== '') {
-            $parts[] = $link($termsUrl, 'terms of reuse', 'noopener noreferrer license', $licName);
         } elseif ($licName !== '') {
-            $parts[] = e($licName);
+            $parts[] = $link($licUrl, $licName, 'noopener noreferrer license');
+        } elseif ($licUrl !== '') {
+            $parts[] = $link($licUrl, 'licence', 'noopener noreferrer license');
+        }
+        if ($usageUrl !== '' && $usageUrl !== $licUrl) {
+            $parts[] = $link($usageUrl, 'terms of reuse');
         }
 
         $creditText = $str($attr['creditText'] ?? '');
@@ -71,11 +76,56 @@
         } elseif ($creditText !== '') {
             $credit = e($creditText);   // nothing structured to build from: show the ready-made credit
         }
+
+        // Full details for the disclosure: these must not depend on a valid link or a tooltip
+        $citeId = $str($cite['identifier'] ?? '');
+        $citeUrl = $url($cite['url'] ?? '');
+        $licText = $licName !== '' ? $licName : $spdx;
+        $details = array_filter([
+            // the caption already is the credit text when nothing structured was given
+            'credit' => $parts ? $creditText : '',
+            'reference' => $citeName,
+            'licence' => $licText,
+        ]);
     }
 @endphp
 <figure class="lipid-figure mb-0">
     <img src="{{ $image }}" alt="Structure of {{ $name ?? 'the lipid' }}" class="img-fluid">
     @if($credit)
-        <figcaption class="lipid-figure-credit" title="{{ $creditText ?? '' }}">{!! $credit !!}</figcaption>
+        <figcaption class="lipid-figure-credit">
+            <span class="lipid-figure-credit-line">{!! $credit !!}</span>
+            @if($details)
+                <details class="lipid-figure-details">
+                    <summary>Full credit</summary>
+                    <dl>
+                        @isset($details['credit'])
+                            <dt>Credit</dt>
+                            <dd>{{ $details['credit'] }}</dd>
+                        @endisset
+                        @isset($details['reference'])
+                            <dt>Reference</dt>
+                            <dd>
+                                {{ $details['reference'] }}
+                                @if($citeUrl !== '')
+                                    <a href="{{ $citeUrl }}" target="_blank" rel="noopener noreferrer">{{ $citeId !== '' ? $citeId : $citeUrl }}</a>
+                                @elseif($citeId !== '')
+                                    {{ $citeId }}
+                                @endif
+                            </dd>
+                        @endisset
+                        @isset($details['licence'])
+                            <dt>Licence</dt>
+                            <dd>
+                                @if($licUrl !== '')
+                                    <a href="{{ $licUrl }}" target="_blank" rel="noopener noreferrer license">{{ $details['licence'] }}</a>
+                                @else
+                                    {{ $details['licence'] }}
+                                @endif
+                            </dd>
+                        @endisset
+                    </dl>
+                </details>
+            @endif
+        </figcaption>
     @endif
 </figure>

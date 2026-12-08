@@ -1712,9 +1712,32 @@ html.high-contrast.welcome {
 /* Same look as the other cells (e.g. "Show on GitHub"): inherited font, table link colour */
 .lipid-figure-credit {
   margin-top: 0.3rem;
+}
+.lipid-figure-credit-line {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-@media (max-width: 576px) {
-  .lipid-figure-credit { white-space: normal; }
+/* Full credit disclosure: takes the figure's width without widening it */
+.lipid-figure-details {
+  margin-top: 0.2rem;
+  width: 0;
+  min-width: 100%;
+}
+.lipid-figure-details summary {
+  cursor: pointer;
+  width: max-content;
+}
+.lipid-figure-details summary:focus-visible {
+  outline: 2px solid #b7ff5a;
+  outline-offset: 2px;
+}
+.lipid-figure-details dl {
+  margin: 0.3rem 0 0;
+}
+.lipid-figure-details dt {
+  font-weight: 600;
+}
+.lipid-figure-details dd {
+  margin: 0 0 0.3rem;
+  overflow-wrap: anywhere;
 }

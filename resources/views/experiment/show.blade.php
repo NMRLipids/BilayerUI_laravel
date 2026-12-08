@@ -10,6 +10,15 @@
             'TOTAL_LIPID_CONCENTRATION', 'COUNTER_IONS', 'XRAY', 'NMR',
         ];
         $properties_to_show = array_diff_key($properties, array_flip($properties_in_overview));
+
+        // Display a README value: booleans as yes/no (Blade would print true as "1"
+        // and false as an empty cell), lists/dicts as JSON, missing as N/A.
+        $show = fn ($v) => match (true) {
+            $v === null => 'N/A',
+            is_bool($v) => $v ? 'yes' : 'no',
+            is_array($v) => json_encode($v),
+            default => $v,
+        };
     @endphp
     <!-- Main page -->
         <div class="container px-4 px-lg-5">
@@ -129,7 +138,7 @@
                                                             @foreach ($decoded_value as $key => $value)
                                                             <tr>
                                                                 <td>{{ $key }}</td>
-                                                                <td>{{ is_array($value) ? json_encode($value) : $value }}</td>
+                                                                <td>{{ $show($value) }}</td>
                                                             </tr>
                                                             @endforeach
                                                         </tbody>
@@ -158,50 +167,50 @@ $xray_extra = array_diff_key($xray_value, array_flip($xray_labelled));
                                             @endphp
                                              <tr>
                                                 <th scope="row">X-ray detector</th>
-                                                <td>{{ $properties['XRAY']->value['DETECTOR'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['DETECTOR'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">X-ray source</th>
-                                                <td>{{ $properties['XRAY']->value['SOURCE'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['SOURCE'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">X-ray wavelength (Å)</th>
-                                                <td>{{ $properties['XRAY']->value['LAMBDA'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['LAMBDA'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <!-- BEAMSIZE is recorded with its own unit, e.g. "0.24 x 0.24 mm" -->
                                                 <th scope="row">X-ray beam size</th>
-                                                <td>{{ $properties['XRAY']->value['BEAMSIZE'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['BEAMSIZE'] ?? null) }}</td>
                                             </tr>
 
                                             <tr>
                                                 <th scope="row">X-ray distance to sample (m)</th>
-                                                <td>{{ $properties['XRAY']->value['DISTANCE'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['DISTANCE'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">X-ray data type</th>
-                                                <td>{{ $properties['XRAY']->value['DATATYPE'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['DATATYPE'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">X-ray exposure time (s)</th>
-                                                <td>{{ $properties['XRAY']->value['EXPOSURE'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['EXPOSURE'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">X-ray number of frames</th>
-                                                <td>{{ $properties['XRAY']->value['FRAMES'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['FRAMES'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">X-ray sample type</th>
-                                                <td>{{ $properties['XRAY']->value['SAMPLE_TYPE'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['SAMPLE_TYPE'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">X-ray Q-range (Å⁻¹)</th>
-                                                <td>{{ $properties['XRAY']->value['QRANGE'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['XRAY']->value['QRANGE'] ?? null) }}</td>
                                             </tr>
                                             @foreach ($xray_extra as $key => $value)
                                             <tr>
                                                 <th scope="row">X-ray {{ strtolower(str_replace('_', ' ', $key)) }}</th>
-                                                <td>{{ is_array($value) ? json_encode($value) : $value }}</td>
+                                                <td>{{ $show($value) }}</td>
                                             </tr>
                                             @endforeach
                                         @endif
@@ -213,28 +222,28 @@ $xray_extra = array_diff_key($xray_value, array_flip($xray_labelled));
                                             @endphp
                                             <tr>
                                                 <th scope="row">NMR method</th>
-                                                <td>{{ $properties['NMR']->value['METHOD'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['NMR']->value['METHOD'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">NMR instrument</th>
-                                                <td>{{ $properties['NMR']->value['INSTRUMENT'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['NMR']->value['INSTRUMENT'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">NMR RF heating correction</th>
-                                                <td>{{ $properties['NMR']->value['T_RF_HEATING'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['NMR']->value['T_RF_HEATING'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">NMR sign measured</th>
-                                                <td>{{ $properties['NMR']->value['SIGN_MEASURED'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['NMR']->value['SIGN_MEASURED'] ?? null) }}</td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">NMR details</th>
-                                                <td>{{ $properties['NMR']->value['DETAILS'] ?? 'N/A' }}</td>
+                                                <td>{{ $show($properties['NMR']->value['DETAILS'] ?? null) }}</td>
                                             </tr>
                                             @foreach ($nmr_extra as $key => $value)
                                             <tr>
                                                 <th scope="row">NMR {{ strtolower(str_replace('_', ' ', $key)) }}</th>
-                                                <td>{{ is_array($value) ? json_encode($value) : $value }}</td>
+                                                <td>{{ $show($value) }}</td>
                                             </tr>
                                             @endforeach
                                         @endif
@@ -290,7 +299,7 @@ $xray_extra = array_diff_key($xray_value, array_flip($xray_labelled));
                                                                 @foreach ($decoded_value as $index => $item)
                                                                 <tr>
                                                                     <td>{{ $index }}</td>
-                                                                    <td>{{ is_array($item) ? json_encode($item) : $item }}</td>
+                                                                    <td>{{ $show($item) }}</td>
                                                                 </tr>
                                                                 @endforeach
                                                             </tbody>
@@ -308,7 +317,7 @@ $xray_extra = array_diff_key($xray_value, array_flip($xray_labelled));
                                                                 @foreach ($decoded_value as $key => $value)
                                                                 <tr>
                                                                     <td>{{ $key }}</td>
-                                                                    <td>{{ is_array($value) ? json_encode($value) : $value }}</td>
+                                                                    <td>{{ $show($value) }}</td>
                                                                 </tr>
                                                                 @endforeach
                                                             </tbody>

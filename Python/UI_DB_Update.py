@@ -273,6 +273,75 @@ def UPSERT(conn, table, data) -> int | None:
     return last_id
 
 
+def SYNC_LINKS(conn, table, owner, key_col, keep) -> int:
+    """
+    Remove the rows of ``table`` that belong to ``owner`` but were not written by
+    the current import, so that an update leaves the same rows as a fresh import.
+
+    UPSERT only adds or updates rows. Property rows are identified by their value,
+    so a changed value creates a new row and a new link while the link to the old
+    value stays, and entries removed from the metadata are never removed. Call this
+    after all rows of one owner (lipid, experiment, trajectory) have been upserted.
+
+    Parameters
+    ----------
+    conn : pymysql.connections.Connection
+        The database connection.
+    table : str
+        The link or child table, e.g. 'lipid_properties'.
+    owner : dict
+        Column/value pairs selecting the owner's rows, e.g. {'lipid_id': 3}.
+    key_col : str
+        The column identifying each row within the owner, e.g. 'property_id'.
+    keep : iterable
+        The key_col values written by this import; all other rows of the owner go.
+    Returns
+    -------
+    int
+        The number of rows removed.
+    """
+    keep = [k for k in dict.fromkeys(keep) if k is not None]
+    where = " AND ".join(f"`{c}` = %s" for c in owner)
+    params = list(owner.values())
+    sql = f"DELETE FROM `{table}` WHERE {where}"
+    if keep:
+        sql += f" AND `{key_col}` NOT IN ({', '.join(['%s'] * len(keep))})"
+        params += keep
+    with conn.cursor() as cursor:
+        removed = cursor.execute(sql, params)
+    if removed:
+        logger.info(f"Removed {removed} stale row(s) from {table} for {owner}")
+    return removed
+
+
+def DELETE_ORPHANS(conn) -> None:
+    """
+    Delete property rows that no lipid, experiment or trajectory links to any more,
+    e.g. old values left behind by SYNC_LINKS. experiment_property and
+    complex_property have no unique key on their value, so every import adds new
+    rows and this is what keeps them from accumulating.
+    Nested complex properties go with their top-level property (ON DELETE CASCADE).
+    """
+    statements = {
+        'properties': """
+            DELETE p FROM `properties` p
+            LEFT JOIN `lipid_properties` l ON l.property_id = p.id
+            WHERE l.property_id IS NULL""",
+        'experiment_property': """
+            DELETE p FROM `experiment_property` p
+            LEFT JOIN `experiments_properties_linker` l ON l.property_id = p.id
+            WHERE l.property_id IS NULL""",
+        'complex_property': """
+            DELETE p FROM `complex_property` p
+            LEFT JOIN `trajectory_complex_property_link` l ON l.complex_property_id = p.id
+            WHERE p.parent_id IS NULL AND l.complex_property_id IS NULL""",
+    }
+    with conn.cursor() as cursor:
+        for table, sql in statements.items():
+            removed = cursor.execute(sql)
+            logger.info(f"Removed {removed} unreferenced row(s) from {table}")
+
+
 
 
 def SQL_Select(Table: str, Values: list, Condition: dict = {}) -> str:
@@ -507,7 +576,10 @@ def load_lipid_metadata(lipid, database):
         }
         UPSERT(database, 'lipids_synonyms', synonym_data)
         logger.debug(f"Inserted synonym {synonym} for lipid ID {lipid_id}") 
+    SYNC_LINKS(database, 'lipids_synonyms', {'lipid_id': lipid_id}, 'synonym', synonyms)
+
     # Insert bioschema properties as properties (optional, can be extended)
+    prop_ids = []
     for prop, value in bioschema.items():
         if prop in ['@context', '@type', 'name', 'alternateName', 'description']:   
             continue  # Skip non-property fields
@@ -522,9 +594,13 @@ def load_lipid_metadata(lipid, database):
         prop_id = UPSERT(database, 'properties', prop_data)
         # Link lipid and property
         UPSERT(database, 'lipid_properties', {'lipid_id': lipid_id, 'property_id': prop_id})
+        prop_ids.append(prop_id)
         logger.debug(f"Linked property {prop} to lipid ID {lipid_id}")
+    # Drop links to values this metadata no longer has (e.g. a replaced image or credit)
+    SYNC_LINKS(database, 'lipid_properties', {'lipid_id': lipid_id}, 'property_id', prop_ids)
 
     # Insert cross-references
+    crossref_ids = []
     for db_name, ext_id in sameas.items():
         # Insert db into db table if not exists
         db_data = {
@@ -540,8 +616,9 @@ def load_lipid_metadata(lipid, database):
             'external_id': ext_id,
             'external_url': ''
         }
-        UPSERT(database, 'cross_references', crossref_data)
+        crossref_ids.append(UPSERT(database, 'cross_references', crossref_data))
         logger.debug(f"Inserted cross-reference to {db_name} with external ID {ext_id} for lipid ID {lipid_id}")
+    SYNC_LINKS(database, 'cross_references', {'lipid_id': lipid_id}, 'cross_ref_id', crossref_ids)
 
 
 
@@ -586,8 +663,10 @@ def load_experiment_composition(database, Exp_ID, expobj, ExpInfo=None) -> None:
     '''
     # Load membrane composition
     meta = expobj.metadata or {}
+    membrane_lipid_ids = []
     for lipid_name, lipid_data in meta.get("MEMBRANE_COMPOSITION", meta.get("MOLAR_FRACTIONS", {})).items():
         lipid_id = UPSERT(database, 'lipids', {'molecule': lipid_name})
+        membrane_lipid_ids.append(lipid_id)
         op_data = {}
 
         if ExpInfo and ExpInfo.get('type') == 'OP':
@@ -634,9 +713,12 @@ def load_experiment_composition(database, Exp_ID, expobj, ExpInfo=None) -> None:
         }
         UPSERT(database, 'experiments_membrane_composition', comp_data)
         logger.debug(f"Linked lipid {lipid_name} to experiment {Exp_ID}, {lipid_data}")
+    SYNC_LINKS(database, 'experiments_membrane_composition', {'experiment_id': Exp_ID}, 'lipid_id', membrane_lipid_ids)
     
     # Load solution composition
+    compounds = []
     for compound_name, compound_data in (meta.get("SOLUTION_COMPOSITION", meta.get("ION_CONCENTRATIONS", {})) or {}).items():
+        compounds.append(compound_name)
         ion_comp_data = {
             'experiment_id': Exp_ID,
             'compound': compound_name,
@@ -644,6 +726,7 @@ def load_experiment_composition(database, Exp_ID, expobj, ExpInfo=None) -> None:
         }
         UPSERT(database, 'experiments_solution_composition', ion_comp_data)
         logger.debug(f"Linked ion {compound_name} to experiment {Exp_ID}, {compound_data}")
+    SYNC_LINKS(database, 'experiments_solution_composition', {'experiment_id': Exp_ID}, 'compound', compounds)
 
 def load_experiment_properties(database, id, expobj) -> None:
     '''
@@ -669,6 +752,7 @@ def load_experiment_properties(database, id, expobj) -> None:
     bioschema = list(map(lambda x: ("bioschema_" + x, bioschema[x]), bioschema.keys()))
 
     # Insert properties from README into the properties table
+    prop_ids = []
     for prop, value in list(data.items()) + bioschema:
         if prop in [
             'ARTICLE_DOI', 'DATA_DOI', 'DOI', 'SECTION', 
@@ -697,6 +781,10 @@ def load_experiment_properties(database, id, expobj) -> None:
         # Link experiment and property
         logger.debug(f"Linking property {prop_id}:{prop} to experiment ID {id}")
         UPSERT(database, 'experiments_properties_linker', {'experiment_id': id, 'property_id': prop_id})
+        prop_ids.append(prop_id)
+    # experiment_property has no unique key, so every import writes new rows: drop the
+    # links to earlier rows (DELETE_ORPHANS then removes the rows themselves)
+    SYNC_LINKS(database, 'experiments_properties_linker', {'experiment_id': id}, 'property_id', prop_ids)
 
 def handle_complex_property_type(database, parent_prop_id, value_type, value):
     # Implement custom handling for complex property types here
@@ -949,6 +1037,7 @@ def load_trajectory_properties(database, id, trajobj) -> None:
     #bioschema = list(map(lambda x: ("bioschema_" + x, bioschema[x]), bioschema.keys()))
 
     # Insert properties from README into the properties table
+    prop_ids = []
     for prop, value in bioschema.items():
         if prop in [
             'ARTICLE_DOI', 'DATA_DOI', 'DOI', 'SECTION', 
@@ -972,6 +1061,8 @@ def load_trajectory_properties(database, id, trajobj) -> None:
         if prop_id is not None:
             logger.debug(f"Linking complex property {prop_id}:{prop} to trajectory ID {id}")
             UPSERT(database, 'trajectory_complex_property_link', {'trajectory_id': id, 'complex_property_id': prop_id})
+            prop_ids.append(prop_id)
+    SYNC_LINKS(database, 'trajectory_complex_property_link', {'trajectory_id': id}, 'complex_property_id', prop_ids)
 
 
 
@@ -1736,6 +1827,9 @@ if __name__ == '__main__':
             else:
                 raise err
             FAILS.append(README["path"])
+
+    # Remove property rows that nothing links to any more (old values, see SYNC_LINKS)
+    DELETE_ORPHANS(database)
 
     #### Add an entry in the update_record table with the version of the database and the description of the update
     update_record = {

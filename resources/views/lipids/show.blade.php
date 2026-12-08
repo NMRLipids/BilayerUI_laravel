@@ -48,6 +48,7 @@
                                             $key === 'properties' ||
                                             $key === 'cross_references' ||
                                             $key === 'synonyms' ||
+                                            $key === 'image_attribution' ||
                                             $key === 'properties_flat')
                                              @continue @endif
                                             <tr>
@@ -62,10 +63,19 @@
 
                                         </tr>
                                         @if(!empty($entity['properties_flat']['image']))
+                                            @php $imageCredit = renderImageAttribution($entity['image_attribution'] ?? null); @endphp
                                             <tr>
                                                 <th scope="row">Image</th>
-                                                <td style="max-width: 200px; overflow: scroll; background-color: #ffffff;">
-                                                    <img src="{{ $entity['properties_flat']['image'] }}" alt="Lipid Image" class="img-fluid" style="background-color: #ffffff; max-width: 200px;">
+                                                <td>
+                                                    <figure class="mb-0">
+                                                        <div style="max-width: 200px; overflow: auto; background-color: #ffffff;">
+                                                            <img src="{{ $entity['properties_flat']['image'] }}" alt="Lipid Image" class="img-fluid" style="background-color: #ffffff; max-width: 200px;">
+                                                        </div>
+                                                        @if($imageCredit !== '')
+                                                            {{-- width: 0 keeps the credit from widening the column, min-width lets it fill the cell --}}
+                                                            <figcaption class="small mt-2" style="width: 0; min-width: 100%;">{!! $imageCredit !!}</figcaption>
+                                                        @endif
+                                                    </figure>
                                                 </td>
                                             </tr>
                                         @endif

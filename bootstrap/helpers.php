@@ -44,6 +44,40 @@ function renderDOI($doi)
 }
 
 /**
+ * Render the credit line of an image as text, with the URLs in it as links.
+ * Takes the `imageAttribution` block of a molecule's bioschema properties,
+ * whose ready-made `creditText` is shown, or a plain credit string.
+ * Returns an empty string when there is no credit to show.
+ */
+function renderImageAttribution($attribution): string
+{
+    $text = is_array($attribution) ? ($attribution['creditText'] ?? null) : $attribution;
+
+    if (!is_string($text) || trim($text) === '') {
+        return '';
+    }
+
+    // Split on http(s) URLs. Punctuation closing the surrounding sentence,
+    // such as ")" or ".", is left out of the link.
+    $parts = preg_split(
+        '#(https?://[^\s<>"\'()]*[^\s<>"\'().,;:!?])#i',
+        trim($text),
+        -1,
+        PREG_SPLIT_DELIM_CAPTURE
+    );
+
+    $html = '';
+    foreach ($parts as $index => $part) {
+        // The captured URLs are at the odd indices.
+        $html .= $index % 2 === 1
+            ? '<a href="' . e($part) . '" target="_blank" rel="noopener noreferrer">' . e($part) . '</a>'
+            : e($part);
+    }
+
+    return $html;
+}
+
+/**
  * Render a GitHub URL as a clickable link.
  * Builds the full URL from a path suffix using config('app.github_base_url')
  * or config('app.github_raw_url'), inserting the branch with GitHub's standard

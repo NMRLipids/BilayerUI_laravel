@@ -178,6 +178,9 @@ class LipidController extends Controller
             ->select('name','value','unit')
             ->where('lipid_id', $lipid_id)
             ->where('name', '!=', 'description')
+            // Oldest first: if a property is linked more than once (stale links from an
+            // import before UI_DB_Update.py synced them), the newest value wins below
+            ->orderBy('properties.id')
             ->get();
         // If description is part of properties, move it to main lipid data
         $descriptionProperty = $properties->firstWhere('name', 'description');
@@ -191,7 +194,7 @@ class LipidController extends Controller
 
         // The image credit is stored as a JSON property: decode it and keep it
         // out of the plain property list.
-        $attributionProperty = $properties->firstWhere('name', 'imageAttribution');
+        $attributionProperty = $properties->where('name', 'imageAttribution')->last();   // newest, see orderBy
         if ($attributionProperty) {
             $attribution = json_decode($attributionProperty->value, true);
             if (is_array($attribution)) {
